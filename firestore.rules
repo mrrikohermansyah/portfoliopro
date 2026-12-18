@@ -1,0 +1,96 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Keep this UID in sync with authorizedAdminUid in firebase-config.js.
+    function isConfiguredAdminUid() {
+      return signedIn()
+        && request.auth.uid == "wnuRZ5QCyDU90ZI9ehKEUNb58bj1";
+    }
+
+    function canManagePortfolio() {
+      return isConfiguredAdminUid();
+    }
+
+    match /profile/{document=**} {
+      allow read: if canManagePortfolio() || resource.data.status == "published";
+      allow write: if canManagePortfolio();
+    }
+
+    match /projects/{document=**} {
+      allow read: if canManagePortfolio() || resource.data.status == "published";
+      allow write: if canManagePortfolio();
+    }
+
+    match /experiences/{document=**} {
+      allow read: if canManagePortfolio() || resource.data.status == "published";
+      allow write: if canManagePortfolio();
+    }
+
+    match /skills/{document=**} {
+      allow read: if canManagePortfolio() || resource.data.status == "published";
+      allow write: if canManagePortfolio();
+    }
+
+    match /education/{document=**} {
+      allow read: if canManagePortfolio() || resource.data.status == "published";
+      allow write: if canManagePortfolio();
+    }
+
+    match /certifications/{document=**} {
+      allow read: if canManagePortfolio() || resource.data.status == "published";
+      allow write: if canManagePortfolio();
+    }
+
+    match /settings/site {
+      allow read: if true;
+      allow write: if canManagePortfolio();
+    }
+
+    match /settings/{document=**} {
+      allow read, write: if canManagePortfolio();
+    }
+
+    match /admin_activity/{document=**} {
+      allow read, write: if canManagePortfolio();
+    }
+
+    match /messages/{messageId} {
+      allow create: if request.resource.data.keys().hasOnly([
+        "name",
+        "email",
+        "subject",
+        "message",
+        "createdAt",
+        "updatedAt",
+        "status",
+        "archived"
+      ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.email.size() >= 3
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 3
+        && request.resource.data.subject.size() <= 150
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 5000
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.status == "unread"
+        && request.resource.data.archived == false;
+      allow read, update, delete: if canManagePortfolio();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

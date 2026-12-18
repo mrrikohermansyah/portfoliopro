@@ -1,0 +1,32 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isConfiguredAdminUid() {
+      // Keep this UID in sync with authorizedAdminUid in firebase-config.js.
+      return signedIn()
+        && request.auth.uid == "wnuRZ5QCyDU90ZI9ehKEUNb58bj1";
+    }
+
+    function canManageFiles() {
+      return isConfiguredAdminUid();
+    }
+
+    match /portfolio/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if canManageFiles()
+        && request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches("image/(jpeg|png|webp)");
+      allow delete: if canManageFiles();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

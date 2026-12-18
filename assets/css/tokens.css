@@ -1,0 +1,47 @@
+:root {
+  --color-paper: #f7f5f0;
+  --color-white: #ffffff;
+  --color-ink: #252522;
+  --color-muted: #77766f;
+  --color-sand: #e9e4da;
+  --color-sage: #a5b09a;
+  --color-border: #e6e2d9;
+  --color-accent: #8b7965;
+  --color-accent-hover: #766451;
+  --color-danger: #a84c43;
+  --color-danger-soft: #f8edeb;
+  --color-success: #55745d;
+  --color-success-soft: #edf3eb;
+  --color-warning: #9a7041;
+  --color-warning-soft: #f6efe4;
+  --color-focus: #5d7897;
+
+  --font-heading: "DM Serif Display", Georgia, serif;
+  --font-body: "DM Sans", Arial, sans-serif;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --shadow-soft: 0 0.75rem 2rem rgba(37, 37, 34, 0.06);
+  --border-width: 1px;
+  --transition-fast: 150ms ease;
+  --container: 75rem;
+  --admin-sidebar: 15.5rem;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.5rem;
+  --text-4xl: clamp(3rem, 8vw, 5.75rem);
+}
