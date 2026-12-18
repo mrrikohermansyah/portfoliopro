@@ -6,7 +6,10 @@ import {
   saveSingletonDocument,
   updateDocument,
 } from "../services/firestore.service.js";
-import { normalizeSafeHttpUrl } from "../utils/url-validation.js";
+import {
+  normalizeGoogleDriveImageUrl,
+  normalizeSafeHttpUrl,
+} from "../utils/url-validation.js";
 import {
   clearMessage,
   createElement,
@@ -84,8 +87,12 @@ function createField(field, value) {
   if (field.step !== undefined) input.step = String(field.step);
   if (field.pattern) input.pattern = field.pattern;
   if (field.type === "url") input.placeholder = "https://";
+  if (field.type === "drive-image") {
+    input.type = "url";
+    input.placeholder = "https://drive.google.com/file/d/…/view";
+  }
   if (field.type === "email") input.autocomplete = "email";
-  if (field.type === "url") input.autocomplete = "url";
+  if (field.type === "url" || field.type === "drive-image") input.autocomplete = "url";
 
   const help = field.help ? createElement("span", "field-help", field.help) : null;
   const error = createElement("span", "field-error");
@@ -113,6 +120,7 @@ function fieldToValue(field, input) {
     });
   }
   if (field.type === "url") return normalizeSafeHttpUrl(value);
+  if (field.type === "drive-image") return normalizeGoogleDriveImageUrl(value);
   if (field.type === "number") return value === "" ? null : Number(value);
   if (field.type === "month") return value ? `${value}-01` : "";
   return value;
@@ -183,7 +191,7 @@ export async function initializeCmsForm({
     const mediaWarning = createElement(
       "div",
       "alert alert-warning cms-form-notice",
-      "Image uploads are unavailable on Firebase Spark. No Storage upload is attempted.",
+      "Image uploads are unavailable on Firebase Spark. Set the portrait in Profile using a publicly shared Google Drive link.",
     );
     content.append(mediaWarning);
   }

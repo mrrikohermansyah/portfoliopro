@@ -107,6 +107,11 @@
   object-fit: cover;
 }
 
+.portrait-placeholder span {
+  font-family: var(--font-heading);
+  font-size: clamp(4rem, 12vw, 7rem);
+}
+
 .content-section {
   margin-top: var(--space-7);
 }

@@ -2,7 +2,10 @@ import {
   getPublicSettings,
   getPublishedDocuments,
 } from "../services/firestore.service.js";
-import { normalizeSafeHttpUrl } from "../utils/url-validation.js";
+import {
+  normalizeGoogleDriveImageUrl,
+  normalizeSafeHttpUrl,
+} from "../utils/url-validation.js";
 
 const page = document.body.dataset.page;
 const root = document.querySelector("[data-page-content]");
@@ -13,6 +16,8 @@ let experience = [];
 let skills = [];
 let education = [];
 let certifications = [];
+const DEFAULT_PORTRAIT_URL =
+  "https://drive.google.com/file/d/1eMznMrx6KjTtPzDStPCWWJkins2dklTp/view?usp=sharing";
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -104,10 +109,21 @@ function renderHome() {
   const portrait = element("div", "portrait-placeholder");
   portrait.setAttribute("role", "img");
   portrait.setAttribute("aria-label", `Portrait of ${profile.name}`);
-  const portraitImage = element("img");
-  portraitImage.src = "https://drive.google.com/uc?export=view&id=1eMznMrx6KjTtPzDStPCWWJkins2dklTp";
-  portraitImage.alt = "";
-  portrait.append(portraitImage);
+  const portraitUrl = profile.portraitUrl === undefined ? DEFAULT_PORTRAIT_URL : profile.portraitUrl;
+  if (portraitUrl) {
+    const portraitImage = element("img");
+    portraitImage.src = normalizeGoogleDriveImageUrl(portraitUrl, { allowEmpty: false });
+    portraitImage.alt = "";
+    portrait.append(portraitImage);
+  } else {
+    const initials = profile.name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part.charAt(0))
+      .join("")
+      .toUpperCase();
+    portrait.append(element("span", "", initials));
+  }
   hero.append(copy, portrait);
   root.append(hero);
 
