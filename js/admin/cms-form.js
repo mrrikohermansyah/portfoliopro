@@ -143,7 +143,7 @@ function fieldToValue(field, input) {
 
 function createPortraitCropEditor(cropInput) {
   const container = createElement("div", "cms-portrait-crop-editor");
-  const preview = createElement("div", "cms-portrait-crop-preview");
+  const preview = createElement("div", "portrait-crop-frame cms-portrait-crop-preview");
   preview.setAttribute("role", "group");
   preview.setAttribute("aria-label", "Portrait crop preview. Drag to reposition the image.");
   const status = createElement("p", "field-help", "Enter a shared Google Drive image link to preview the crop.");

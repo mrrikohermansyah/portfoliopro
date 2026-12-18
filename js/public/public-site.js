@@ -107,7 +107,7 @@ function renderHome() {
   actions.append(workLink, contactLink);
   copy.append(actions);
 
-  const portrait = element("div", "portrait-placeholder");
+  const portrait = element("div", "portrait-placeholder portrait-crop-frame");
   portrait.setAttribute("role", "img");
   portrait.setAttribute("aria-label", `Portrait of ${profile.name}`);
   const portraitUrl = profile.portraitUrl === undefined ? DEFAULT_PORTRAIT_URL : profile.portraitUrl;
