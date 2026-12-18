@@ -57,5 +57,5 @@ export function normalizeGoogleDriveImageUrl(value, { allowEmpty = true } = {}) 
     throw new TypeError("The Google Drive link does not contain a valid file ID.");
   }
 
-  return `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`;
+  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1000`;
 }
