@@ -103,14 +103,11 @@ function renderHome() {
 
   const portrait = element("div", "portrait-placeholder");
   portrait.setAttribute("role", "img");
-  portrait.setAttribute("aria-label", `Portrait placeholder for ${profile.name}`);
-  const initials = profile.name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toUpperCase();
-  portrait.append(element("span", "", initials));
+  portrait.setAttribute("aria-label", `Portrait of ${profile.name}`);
+  const portraitImage = element("img");
+  portraitImage.src = "https://drive.google.com/uc?export=view&id=1eMznMrx6KjTtPzDStPCWWJkins2dklTp";
+  portraitImage.alt = "";
+  portrait.append(portraitImage);
   hero.append(copy, portrait);
   root.append(hero);
 
