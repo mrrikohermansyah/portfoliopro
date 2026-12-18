@@ -6,6 +6,7 @@ import {
   normalizeGoogleDriveImageUrl,
   normalizeSafeHttpUrl,
 } from "../utils/url-validation.js";
+import { normalizePortraitCrop } from "../utils/portrait-crop.js";
 
 const page = document.body.dataset.page;
 const root = document.querySelector("[data-page-content]");
@@ -112,8 +113,11 @@ function renderHome() {
   const portraitUrl = profile.portraitUrl === undefined ? DEFAULT_PORTRAIT_URL : profile.portraitUrl;
   if (portraitUrl) {
     const portraitImage = element("img");
+    const portraitCrop = normalizePortraitCrop(profile.portraitCrop);
     portraitImage.src = normalizeGoogleDriveImageUrl(portraitUrl, { allowEmpty: false });
     portraitImage.alt = "";
+    portraitImage.style.objectPosition = `${portraitCrop.x}% ${portraitCrop.y}%`;
+    portraitImage.style.transform = `scale(${portraitCrop.zoom})`;
     portrait.append(portraitImage);
   } else {
     const initials = profile.name

@@ -10,6 +10,7 @@ import {
   normalizeGoogleDriveImageUrl,
   normalizeSafeHttpUrl,
 } from "../utils/url-validation.js";
+import { normalizePortraitCrop } from "../utils/portrait-crop.js";
 import {
   clearMessage,
   createElement,
@@ -18,6 +19,10 @@ import {
 } from "./cms-ui.js";
 
 function fieldValueForInput(field, value) {
+  if (field.type === "portrait-crop") {
+    const crop = value === undefined || value === null ? field.defaultValue : value;
+    return JSON.stringify(normalizePortraitCrop(crop));
+  }
   if (value === undefined || value === null) {
     return field.defaultValue === undefined ? "" : String(field.defaultValue);
   }
@@ -72,6 +77,11 @@ function createField(field, value) {
     const help = field.help ? createElement("span", "field-help", field.help) : null;
     if (help) wrapper.append(help);
     return { wrapper, input };
+  } else if (field.type === "portrait-crop") {
+    input = createElement("input");
+    input.type = "hidden";
+    input.value = textValue;
+    label.removeAttribute("for");
   } else {
     input = createElement("input", "input");
     input.type = field.type;
@@ -100,12 +110,17 @@ function createField(field, value) {
   input.setAttribute("aria-describedby", error.id);
   wrapper.append(label, input);
   if (help) wrapper.append(help);
+  const cropEditor = field.type === "portrait-crop"
+    ? createPortraitCropEditor(input)
+    : null;
+  if (cropEditor) wrapper.append(cropEditor.container);
   wrapper.append(error);
-  return { wrapper, input };
+  return { wrapper, input, cropEditor };
 }
 
 function fieldToValue(field, input) {
   const value = input.type === "checkbox" ? input.checked : input.value.trim();
+  if (field.type === "portrait-crop") return normalizePortraitCrop(value);
   if (field.type === "lines") {
     return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   }
@@ -126,8 +141,153 @@ function fieldToValue(field, input) {
   return value;
 }
 
+function createPortraitCropEditor(cropInput) {
+  const container = createElement("div", "cms-portrait-crop-editor");
+  const preview = createElement("div", "cms-portrait-crop-preview");
+  preview.setAttribute("role", "group");
+  preview.setAttribute("aria-label", "Portrait crop preview. Drag to reposition the image.");
+  const status = createElement("p", "field-help", "Enter a shared Google Drive image link to preview the crop.");
+  status.setAttribute("role", "status");
+  const image = createElement("img");
+  image.alt = "";
+  image.draggable = false;
+  image.addEventListener("load", () => {
+    status.textContent = "";
+  });
+  image.addEventListener("error", () => {
+    status.textContent = "Could not load the portrait. Check that the Drive link is shared and points to an image.";
+  });
+  preview.append(image);
+
+  const controls = createElement("div", "cms-crop-controls");
+  const crop = normalizePortraitCrop(cropInput.value);
+  const ranges = {};
+  const outputs = {};
+
+  [
+    { key: "x", label: "Horizontal position", min: 0, max: 100, step: 1 },
+    { key: "y", label: "Vertical position", min: 0, max: 100, step: 1 },
+    { key: "zoom", label: "Zoom", min: 1, max: 3, step: 0.05 },
+  ].forEach(({ key, label: controlLabel, min, max, step }) => {
+    const label = createElement("label", "cms-crop-control");
+    const name = createElement("span", "", controlLabel);
+    const range = createElement("input", "cms-crop-range");
+    range.type = "range";
+    range.min = String(min);
+    range.max = String(max);
+    range.step = String(step);
+    range.value = String(crop[key]);
+    range.setAttribute("aria-label", controlLabel);
+    const output = createElement("output", "cms-crop-value");
+    label.append(name, range, output);
+    controls.append(label);
+    ranges[key] = range;
+    outputs[key] = output;
+  });
+
+  const reset = createElement("button", "button button-secondary cms-crop-reset", "Reset crop");
+  reset.type = "button";
+
+  function applyCrop(nextCrop) {
+    const next = normalizePortraitCrop(nextCrop);
+    Object.keys(ranges).forEach((key) => {
+      ranges[key].value = String(next[key]);
+      outputs[key].value = key === "zoom"
+        ? `${Math.round(next[key] * 100)}%`
+        : `${Math.round(next[key])}%`;
+    });
+    image.style.objectPosition = `${next.x}% ${next.y}%`;
+    image.style.transform = `scale(${next.zoom})`;
+    cropInput.value = JSON.stringify(next);
+  }
+
+  Object.keys(ranges).forEach((key) => {
+    ranges[key].addEventListener("input", () => {
+      applyCrop({
+        x: Number(ranges.x.value),
+        y: Number(ranges.y.value),
+        zoom: Number(ranges.zoom.value),
+      });
+    });
+  });
+
+  reset.addEventListener("click", () => {
+    applyCrop({ x: 50, y: 50, zoom: 1 });
+  });
+
+  let dragStart = null;
+  preview.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !image.naturalWidth) return;
+    dragStart = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      x: Number(ranges.x.value),
+      y: Number(ranges.y.value),
+    };
+    preview.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  preview.addEventListener("pointermove", (event) => {
+    if (!dragStart || event.pointerId !== dragStart.pointerId) return;
+    const coverScale = Math.max(
+      preview.clientWidth / image.naturalWidth,
+      preview.clientHeight / image.naturalHeight,
+    );
+    const zoom = Number(ranges.zoom.value);
+    const overflowX = Math.max(
+      0,
+      (image.naturalWidth * coverScale - preview.clientWidth) * zoom,
+    );
+    const overflowY = Math.max(
+      0,
+      (image.naturalHeight * coverScale - preview.clientHeight) * zoom,
+    );
+    const x = overflowX
+      ? dragStart.x - ((event.clientX - dragStart.clientX) / overflowX) * 100
+      : dragStart.x;
+    const y = overflowY
+      ? dragStart.y - ((event.clientY - dragStart.clientY) / overflowY) * 100
+      : dragStart.y;
+    applyCrop({ x, y, zoom });
+  });
+  const endDrag = () => {
+    dragStart = null;
+  };
+  preview.addEventListener("pointerup", endDrag);
+  preview.addEventListener("pointercancel", endDrag);
+
+  container.append(preview, status, controls, reset);
+  applyCrop(crop);
+
+  return {
+    container,
+    setImageSource(value) {
+      let source;
+      try {
+        source = normalizeGoogleDriveImageUrl(value);
+      } catch (error) {
+        image.removeAttribute("src");
+        status.textContent = error.message;
+        return;
+      }
+      if (!source) {
+        image.removeAttribute("src");
+        status.textContent = "Enter a shared Google Drive image link to preview the crop.";
+      } else if (image.src !== source) {
+        image.src = source;
+        status.textContent = "Loading portrait preview…";
+      }
+    },
+  };
+}
+
 function valueForPreview(field, input) {
   if (input.type === "checkbox") return input.checked ? "Yes" : "No";
+  if (field.type === "portrait-crop") {
+    const crop = normalizePortraitCrop(input.value);
+    return `Horizontal ${Math.round(crop.x)}%, vertical ${Math.round(crop.y)}%, zoom ${Math.round(crop.zoom * 100)}%`;
+  }
   const value = input.value.trim();
   if (field.type === "lines") return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("\n");
   if (field.type === "links") return value;
@@ -188,10 +348,13 @@ export async function initializeCmsForm({
   content.append(pageHeader);
 
   if (module.collection === "projects" || module.collection === "profile") {
+    const mediaMessage = module.collection === "profile"
+      ? "Image uploads are unavailable on Firebase Spark. Set the portrait in Profile using a publicly shared Google Drive link."
+      : "Image uploads are unavailable on Firebase Spark. No Storage upload is attempted.";
     const mediaWarning = createElement(
       "div",
       "alert alert-warning cms-form-notice",
-      "Image uploads are unavailable on Firebase Spark. Set the portrait in Profile using a publicly shared Google Drive link.",
+      mediaMessage,
     );
     content.append(mediaWarning);
   }
@@ -209,6 +372,7 @@ export async function initializeCmsForm({
   const formGrid = createElement("div", "cms-form-grid");
   const fields = module.fields;
   const inputs = new Map();
+  let portraitCropEditor = null;
   const defaults = {};
   fields.forEach((field) => {
     defaults[field.key] = field.defaultValue;
@@ -237,10 +401,19 @@ export async function initializeCmsForm({
   }
 
   fields.forEach((field) => {
-    const { wrapper, input } = createField(field, defaults[field.key]);
+    const { wrapper, input, cropEditor } = createField(field, defaults[field.key]);
     formGrid.append(wrapper);
     inputs.set(field.key, input);
+    if (cropEditor) portraitCropEditor = cropEditor;
   });
+
+  if (portraitCropEditor) {
+    const portraitUrl = inputs.get("portraitUrl");
+    portraitCropEditor.setImageSource(portraitUrl.value);
+    portraitUrl.addEventListener("input", () => {
+      portraitCropEditor.setImageSource(portraitUrl.value);
+    });
+  }
 
   const currentRole = inputs.get("current");
   const endMonth = inputs.get("end");
