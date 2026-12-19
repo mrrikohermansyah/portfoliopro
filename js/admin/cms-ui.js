@@ -74,8 +74,12 @@ export function createAdminShell({ title, activeModule }) {
   menuButton.type = "button";
   menuButton.setAttribute("aria-expanded", "false");
   menuButton.setAttribute("aria-controls", "admin-sidebar");
-  menuButton.append(createElement("span", "", "☰"));
-  menuButton.append(createElement("span", "sr-only", "Open navigation"));
+  menuButton.setAttribute("aria-label", "Open navigation");
+  const menuIcon = createElement("span", "menu-icon");
+  menuIcon.setAttribute("aria-hidden", "true");
+  menuIcon.append(createElement("span"), createElement("span"), createElement("span"));
+  const menuLabel = createElement("span", "sr-only", "Open navigation");
+  menuButton.append(menuIcon, menuLabel);
   const heading = createElement("div");
   heading.append(
     createElement("p", "eyebrow admin-breadcrumb", "Portfolio CMS"),

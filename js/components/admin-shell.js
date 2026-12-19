@@ -9,6 +9,7 @@ export function initializeAdminDrawer({
   }
 
   const desktopQuery = window.matchMedia("(min-width: 48rem)");
+  const menuLabel = menuButton.querySelector(".sr-only");
   let isOpen = false;
 
   function updateVisibility() {
@@ -19,6 +20,8 @@ export function initializeAdminDrawer({
     backdrop.classList.toggle("is-visible", isOpen && !desktopQuery.matches);
     backdrop.hidden = !isOpen || desktopQuery.matches;
     menuButton.setAttribute("aria-expanded", String(isOpen));
+    menuButton.setAttribute("aria-label", isOpen ? "Close navigation" : "Open navigation");
+    menuLabel.textContent = isOpen ? "Close navigation" : "Open navigation";
     document.body.style.overflow = isOpen ? "hidden" : "";
   }
 
@@ -37,7 +40,7 @@ export function initializeAdminDrawer({
     updateVisibility();
   }
 
-  menuButton.addEventListener("click", () => setOpen(true));
+  menuButton.addEventListener("click", () => setOpen(!isOpen));
   closeButton.addEventListener("click", () => setOpen(false));
   backdrop.addEventListener("click", () => setOpen(false));
   sidebar.addEventListener("click", (event) => {

@@ -18,10 +18,13 @@
     position: relative;
   }
 
-  .public-nav-links.is-open {
+  .public-nav-links {
     position: absolute;
     z-index: 1;
     inset: 100% 0 auto;
+  }
+
+  .public-nav-links.is-open {
     border: var(--border-width) solid var(--color-border);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     background: var(--color-paper);
