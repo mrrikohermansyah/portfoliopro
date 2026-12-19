@@ -67,7 +67,6 @@ function initializeMessages({ content, notice }) {
   filterField.append(
     filterLabel,
     filter,
-    createElement("span", "field-help", "Archived messages are available here and can be restored. Search and filters apply to this page."),
   );
   toolbar.append(searchField, filterField);
 
