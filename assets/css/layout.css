@@ -235,28 +235,7 @@
 }
 
 @media (max-width: 47.999rem) {
-  .data-table,
-  .data-table tbody,
-  .data-table tr,
-  .data-table td {
-    display: block;
-  }
-
-  .data-table thead {
-    display: none;
-  }
-
-  .data-table tr {
-    border-bottom: var(--border-width) solid var(--color-border);
-  }
-
-  .data-table tr:last-child {
-    border-bottom: 0;
-  }
-
-  .data-table td {
-    display: grid;
-    grid-template-columns: 8rem minmax(0, 1fr);
-    border-bottom: 0;
+  .data-table {
+    min-width: 44rem;
   }
 }

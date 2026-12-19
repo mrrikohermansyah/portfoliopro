@@ -226,13 +226,11 @@ export function initializeCmsList({ module, content, notice }) {
       const row = createElement("tr");
       module.columns.forEach((column) => {
         const cell = createElement("td");
-        cell.dataset.label = column.label;
         cell.append(valueFor(document, column));
         row.append(cell);
       });
 
       const actions = createElement("td", "cms-row-actions");
-      actions.dataset.label = "Actions";
       const edit = makeSafeLink(`./${module.formPage}?id=${encodeURIComponent(document.id)}`, "Edit");
       edit.className = "button button-secondary";
       const previewButton = createElement("button", "button button-secondary", "Preview");
