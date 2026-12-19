@@ -114,6 +114,69 @@
   white-space: pre-wrap;
 }
 
+.message-dialog {
+  width: min(56rem, calc(100vw - 2rem));
+}
+
+.message-dialog-notice {
+  margin: var(--space-4) var(--space-5) 0;
+}
+
+.message-detail {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-5);
+}
+
+.message-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  border-bottom: var(--border-width) solid var(--color-border);
+  padding-bottom: var(--space-4);
+}
+
+.message-detail-sender {
+  flex: 1 1 15rem;
+}
+
+.message-detail-sender h3,
+.message-detail-sender p {
+  margin: 0;
+}
+
+.message-detail-sender h3 {
+  font-size: var(--text-lg);
+}
+
+.message-detail-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.message-dialog-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-paper);
+  padding: var(--space-3) var(--space-5);
+}
+
+.message-dialog-footer .button {
+  min-width: 7rem;
+}
+
+.message-detail-actions {
+  border-top: var(--border-width) solid var(--color-border);
+  padding-top: var(--space-4);
+}
+
 .cms-form {
   display: grid;
   gap: var(--space-5);
@@ -295,6 +358,12 @@
 }
 
 @media (max-width: 47.999rem) {
+  .message-dialog-footer .button {
+    min-width: 0;
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+
   .cms-crop-control {
     grid-template-columns: minmax(6rem, 0.6fr) minmax(0, 1fr) 3rem;
     gap: var(--space-2);
