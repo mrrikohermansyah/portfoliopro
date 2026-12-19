@@ -2,6 +2,7 @@ import { initializeAdminDrawer } from "../components/admin-shell.js";
 import {
   getCollectionCount,
   listAdminDocuments,
+  subscribeToUnreadMessageCount,
 } from "../services/firestore.service.js";
 import {
   isAuthorizedAdmin,
@@ -119,21 +120,54 @@ async function loadOverview() {
   }
 }
 
+let authorized = false;
+let unsubscribeUnreadMessages = null;
+
+function startUnreadMessageSubscription() {
+  if (!authorized || unsubscribeUnreadMessages) return;
+  unsubscribeUnreadMessages = subscribeToUnreadMessageCount(
+    (count) => {
+      document.querySelector('[data-stat="messages"]').textContent = String(count);
+    },
+    (error) => {
+      console.error("Realtime unread-message updates failed.", error);
+      unsubscribeUnreadMessages = null;
+      showDashboardError(error);
+    },
+  );
+}
+
+function stopUnreadMessageSubscription() {
+  if (!unsubscribeUnreadMessages) return;
+  unsubscribeUnreadMessages();
+  unsubscribeUnreadMessages = null;
+}
+
+window.addEventListener("pagehide", stopUnreadMessageSubscription);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) startUnreadMessageSubscription();
+});
+
 subscribeToAuthState(
   (user) => {
     if (!user || !isAuthorizedAdmin(user)) {
       window.location.replace("./login.html");
       return;
     }
+    authorized = true;
     accountEmail.textContent = user.email || "Administrator";
     loadOverview();
+    startUnreadMessageSubscription();
   },
   (error) => {
     showDashboardError(error);
   },
 );
 
-retryButton.addEventListener("click", loadOverview);
+retryButton.addEventListener("click", () => {
+  loadOverview();
+  startUnreadMessageSubscription();
+});
 signOutButton.addEventListener("click", async () => {
   signOutButton.disabled = true;
   try {

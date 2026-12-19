@@ -2,6 +2,7 @@ import { isAuthorizedAdmin, subscribeToAuthState } from "../services/auth.servic
 import {
   deleteDocument,
   listAdminDocuments,
+  subscribeToMessages,
   updateDocument,
 } from "../services/firestore.service.js";
 import {
@@ -370,6 +371,11 @@ function initializeMessages({ content, notice }) {
     loadMessages();
   });
   loadMessages();
+  return {
+    refreshFromRealtime() {
+      if (pageIndex === 0 && !loading) loadMessages();
+    },
+  };
 }
 
 const shell = createAdminShell({ title: "Messages", activeModule: "messages" });
@@ -377,17 +383,45 @@ const loading = createElement("p", "muted cms-loading", "Checking administrator 
 shell.content.append(loading);
 
 let pageStarted = false;
+let authorized = false;
+let inbox = null;
+let unsubscribeMessages = null;
+
+function startMessageSubscription() {
+  if (!authorized || !inbox || unsubscribeMessages) return;
+  unsubscribeMessages = subscribeToMessages(
+    () => inbox.refreshFromRealtime(),
+    (error) => {
+      console.error("Realtime message updates failed.", error);
+      showMessage(shell.pageMessage, `Realtime message updates failed: ${error.message}`, "error");
+    },
+  );
+}
+
+function stopMessageSubscription() {
+  if (!unsubscribeMessages) return;
+  unsubscribeMessages();
+  unsubscribeMessages = null;
+}
+
+window.addEventListener("pagehide", stopMessageSubscription);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) startMessageSubscription();
+});
+
 subscribeToAuthState(
   (user) => {
     if (!user || !isAuthorizedAdmin(user)) {
       window.location.replace("./login.html");
       return;
     }
+    authorized = true;
     shell.email.textContent = user.email || "Administrator";
     if (pageStarted) return;
     pageStarted = true;
     loading.remove();
-    initializeMessages({ content: shell.content, notice: shell.pageMessage });
+    inbox = initializeMessages({ content: shell.content, notice: shell.pageMessage });
+    startMessageSubscription();
   },
   (error) => {
     loading.textContent = `Unable to verify administrator access: ${error.message}`;

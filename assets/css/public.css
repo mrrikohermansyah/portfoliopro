@@ -372,6 +372,23 @@
   justify-self: start;
 }
 
+.app-update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.app-update-notice > * {
+  margin: 0;
+}
+
+.spa-navigation-error {
+  margin-bottom: var(--space-4);
+}
+
 .public-footer {
   border-top: var(--border-width) solid var(--color-border);
   color: var(--color-muted);

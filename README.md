@@ -42,6 +42,8 @@ Static, modular vanilla-JavaScript portfolio with Firebase-backed content and a 
 
 `js/data/sample-content.js` contains development examples only and is not used by the public pages. Publish the profile document from the admin CMS before the public pages display portfolio content; publish each content entry you want visitors to see. The public `settings/site` document controls the site title, metadata, contact email, canonical URL, and optional announcement. Do not store secrets in this document; its fields are public.
 
+Public-page links use client-side navigation with browser history, while direct URLs and admin routes continue to load normally. Published Firestore data is cached in memory for two minutes and invalidated across tabs after related CMS writes. The admin inbox and dashboard use Firestore listeners only while those pages are open. For each code deployment, update both `APP_VERSION` in `js/public/public-site.js` and `version` in `app-version.json`; visitors with an older app receive a reload prompt.
+
 ## Firebase plan constraints
 
 The configured project uses Firebase Spark-compatible Authentication and Firestore. Keep `cloudStorageEnabled` set to `false` in `js/firebase/firebase-config.js` on Spark. Cloud Storage for Firebase is not available on Spark; enabling it requires Blaze billing. The Storage module fails explicitly before attempting an upload while disabled.

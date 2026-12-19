@@ -9,8 +9,15 @@ import {
 } from "../utils/url-validation.js";
 import { normalizePortraitCrop } from "../utils/portrait-crop.js";
 
-const page = document.body.dataset.page;
-const root = document.querySelector("[data-page-content]");
+const APP_VERSION = "2026.12.19.1";
+let page = document.body.dataset.page;
+let root = document.querySelector("[data-page-content]");
+let pageLoadId = 0;
+let isNavigating = false;
+let queuedNavigation = null;
+let updateAvailable = false;
+let lastVersionCheck = 0;
+const routeDocumentCache = new Map();
 let profile = null;
 let siteSettings = {};
 let projects = [];
@@ -641,16 +648,29 @@ async function loadPublicCollection(collectionName) {
   ));
 }
 
-async function initializePublicPage() {
-  if (!root) return;
-  root.replaceChildren(textBlock("Loading portfolio…", "muted"));
+export async function initializePublicPage() {
+  page = document.body.dataset.page;
+  root = document.querySelector("[data-page-content]");
+  profile = null;
+  siteSettings = {};
+  projects = [];
+  experience = [];
+  skills = [];
+  education = [];
+  certifications = [];
+  const currentPage = page;
+  const currentRoot = root;
+  const requestId = ++pageLoadId;
+  if (!currentRoot) return;
+  currentRoot.replaceChildren(textBlock("Loading portfolio…", "muted"));
   try {
-    const names = collectionsForPage[page] || collectionsForPage.home;
+    const names = collectionsForPage[currentPage] || collectionsForPage.home;
     const [profiles, settings, ...collections] = await Promise.all([
       loadPublicCollection("profile"),
       getPublicSettings(),
       ...names.map((name) => loadPublicCollection(name)),
     ]);
+    if (requestId !== pageLoadId) return;
     profile = profiles.find((item) => item.id === "primary");
     if (!profile) {
       const contactForm = document.querySelector("#contact-form");
@@ -663,7 +683,7 @@ async function initializePublicPage() {
       const adminLink = element("a", "button button-secondary", "Admin sign in");
       adminLink.href = "./admin/login.html";
       empty.append(adminLink);
-      root.replaceChildren(empty);
+      currentRoot.replaceChildren(empty);
       return;
     }
     siteSettings = settings || {};
@@ -676,21 +696,22 @@ async function initializePublicPage() {
       if (name === "education") education = items;
       if (name === "certifications") certifications = items;
     });
-    root.replaceChildren();
+    currentRoot.replaceChildren();
     updateSiteIdentity();
     renderPage();
   } catch (error) {
+    if (requestId !== pageLoadId) return;
     console.error("Could not load published portfolio content.", error);
     const text = error.code === "permission-denied"
       ? "Portfolio data access is not configured. The site owner must publish the Firestore access rules."
       : "Portfolio content is temporarily unavailable. Please try again later.";
     const message = element("div", "alert alert-error", text);
     message.setAttribute("role", "alert");
-    root.replaceChildren(message);
+    currentRoot.replaceChildren(message);
   }
 }
 
-function initializeNavigation() {
+export function initializeNavigation() {
   const toggle = document.querySelector("#nav-toggle");
   const links = document.querySelector("#site-nav");
   if (!toggle || !links) return;
@@ -709,11 +730,216 @@ function initializeNavigation() {
   });
 }
 
-function initializeFooter() {
+export function initializeFooter() {
   const year = document.querySelector("[data-current-year]");
   if (year) year.textContent = String(new Date().getFullYear());
 }
 
+function updatePageHead(nextDocument) {
+  document.title = nextDocument.title;
+  document.documentElement.lang = nextDocument.documentElement.lang || "en";
+  [
+    'meta[name="theme-color"]',
+    'meta[name="description"]',
+    'meta[property="og:type"]',
+    'meta[property="og:title"]',
+    'meta[property="og:description"]',
+  ].forEach((selector) => {
+    const nextMeta = nextDocument.head.querySelector(selector);
+    const currentMeta = document.head.querySelector(selector);
+    if (!nextMeta) {
+      currentMeta?.remove();
+    } else if (currentMeta) {
+      currentMeta.content = nextMeta.content;
+    } else {
+      document.head.append(document.importNode(nextMeta, true));
+    }
+  });
+
+  const nextCanonical = nextDocument.head.querySelector('link[rel="canonical"]');
+  const currentCanonical = document.head.querySelector('link[rel="canonical"]');
+  if (!nextCanonical) {
+    currentCanonical?.remove();
+  } else if (currentCanonical) {
+    currentCanonical.href = nextCanonical.href;
+  } else {
+    document.head.append(document.importNode(nextCanonical, true));
+  }
+}
+
+function showUpdateNotice() {
+  const main = document.querySelector("#main-content");
+  if (!main) return;
+  const existingNotice = main.querySelector(".app-update-notice");
+  if (!updateAvailable) {
+    existingNotice?.remove();
+    return;
+  }
+  if (existingNotice) return;
+  const notice = element("div", "alert alert-warning app-update-notice");
+  const message = element("span", "", "A new version is available.");
+  const reload = element("button", "button button-secondary", "Reload now");
+  reload.type = "button";
+  reload.addEventListener("click", () => window.location.reload());
+  notice.append(message, reload);
+  main.prepend(notice);
+}
+
+async function checkForAppUpdate() {
+  lastVersionCheck = Date.now();
+  try {
+    const versionUrl = new URL("./app-version.json", window.location.href);
+    versionUrl.searchParams.set("check", String(lastVersionCheck));
+    const response = await fetch(versionUrl, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Version check returned HTTP ${response.status}.`);
+    const manifest = await response.json();
+    if (typeof manifest.version !== "string" || !manifest.version) {
+      throw new TypeError("The app version manifest is invalid.");
+    }
+    updateAvailable = manifest.version !== APP_VERSION;
+    showUpdateNotice();
+  } catch (error) {
+    console.warn("Could not check for a portfolio update.", error);
+  }
+}
+
+function showNavigationError(error) {
+  console.error("Could not navigate to the requested page.", error);
+  const main = document.querySelector("#main-content");
+  if (!main) return;
+  const notice = element(
+    "div",
+    "alert alert-error spa-navigation-error",
+    "This page could not be opened right now. Please try again.",
+  );
+  notice.setAttribute("role", "alert");
+  main.prepend(notice);
+}
+
+async function navigateTo(url, { pushHistory = true } = {}) {
+  if (isNavigating) {
+    queuedNavigation = { url, pushHistory };
+    return;
+  }
+  isNavigating = true;
+  const currentMain = document.querySelector("#main-content");
+  if (currentMain) currentMain.setAttribute("aria-busy", "true");
+  let bodyReplaced = false;
+
+  try {
+    let nextDocument = routeDocumentCache.get(url.pathname);
+    if (!nextDocument) {
+      const response = await fetch(url.href, {
+        headers: { Accept: "text/html" },
+      });
+      if (!response.ok) throw new Error(`Page request returned HTTP ${response.status}.`);
+      nextDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+    }
+    const pageScript = Array.from(nextDocument.querySelectorAll('script[type="module"][src]'))
+      .find((script) => new URL(script.getAttribute("src"), url).pathname.endsWith("/js/public/public-site.js"));
+    if (!nextDocument.body.dataset.page || !pageScript || !nextDocument.querySelector("#main-content")) {
+      throw new Error("The requested URL is not a supported public page.");
+    }
+    routeDocumentCache.set(url.pathname, nextDocument);
+
+    if (pushHistory) history.pushState({}, "", url.href);
+    updatePageHead(nextDocument);
+    Array.from(document.body.attributes).forEach((attribute) => {
+      document.body.removeAttribute(attribute.name);
+    });
+    Array.from(nextDocument.body.attributes).forEach((attribute) => {
+      document.body.setAttribute(attribute.name, attribute.value);
+    });
+    const content = Array.from(nextDocument.body.childNodes)
+      .filter((node) => node.nodeName !== "SCRIPT")
+      .map((node) => document.importNode(node, true));
+    document.body.replaceChildren(...content);
+    bodyReplaced = true;
+
+    const main = document.querySelector("#main-content");
+    main.setAttribute("aria-busy", "true");
+    const scriptUrl = new URL(pageScript.getAttribute("src"), url);
+    const pageModule = await import(scriptUrl.href);
+    pageModule.initializeNavigation();
+    pageModule.initializeFooter();
+    await pageModule.initializePublicPage();
+    showUpdateNotice();
+    main.setAttribute("aria-busy", "false");
+    window.scrollTo(0, 0);
+
+    if (url.hash) {
+      let targetId = url.hash.slice(1);
+      try {
+        targetId = decodeURIComponent(targetId);
+      } catch {
+        targetId = url.hash.slice(1);
+      }
+      const target = document.getElementById(targetId);
+      if (target) target.scrollIntoView();
+    }
+    main.setAttribute("tabindex", "-1");
+    main.focus({ preventScroll: true });
+  } catch (error) {
+    if (bodyReplaced) {
+      console.error("Could not initialize the requested page.", error);
+      window.location.assign(url.href);
+    } else {
+      showNavigationError(error);
+      const main = document.querySelector("#main-content");
+      if (main) main.setAttribute("aria-busy", "false");
+    }
+  } finally {
+    isNavigating = false;
+    if (queuedNavigation) {
+      const next = queuedNavigation;
+      queuedNavigation = null;
+      navigateTo(next.url, { pushHistory: next.pushHistory });
+    }
+  }
+}
+
+function initializeSpaNavigation() {
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest("a[href]");
+    if (
+      !link
+      || event.defaultPrevented
+      || event.button !== 0
+      || event.metaKey
+      || event.ctrlKey
+      || event.shiftKey
+      || event.altKey
+      || link.hasAttribute("download")
+      || (link.target && link.target !== "_self")
+    ) return;
+
+    const url = new URL(link.href, window.location.href);
+    if (
+      url.origin !== window.location.origin
+      || (url.protocol !== "http:" && url.protocol !== "https:")
+      || url.pathname.split("/").includes("admin")
+      || (url.pathname === window.location.pathname && url.search === window.location.search)
+    ) return;
+
+    event.preventDefault();
+    navigateTo(url);
+  });
+  window.addEventListener("popstate", () => {
+    navigateTo(new URL(window.location.href), { pushHistory: false });
+  });
+}
+
 initializeNavigation();
 initializeFooter();
+initializeSpaNavigation();
 initializePublicPage();
+checkForAppUpdate();
+window.setInterval(() => {
+  if (Date.now() - lastVersionCheck >= 5 * 60 * 1000) checkForAppUpdate();
+}, 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - lastVersionCheck >= 60 * 1000) {
+    checkForAppUpdate();
+  }
+});

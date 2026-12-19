@@ -7,6 +7,7 @@ import {
   getDocs,
   getCountFromServer,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -37,6 +38,69 @@ const PUBLISHED_COLLECTIONS = new Set([
   "certifications",
 ]);
 const PAGE_SIZE_MAX = 50;
+const PUBLIC_CACHE_TTL_MS = 120_000;
+const CACHE_INVALIDATION_STORAGE_KEY = "portfolio-public-cache-invalidation";
+const publicDataCache = new Map();
+
+function cachedPublicData(cacheKey, load) {
+  const cached = publicDataCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+
+  const entry = { expiresAt: Number.POSITIVE_INFINITY, promise: null };
+  entry.promise = load().then(
+    (value) => {
+      if (publicDataCache.get(cacheKey) === entry) {
+        entry.expiresAt = Date.now() + PUBLIC_CACHE_TTL_MS;
+      }
+      return value;
+    },
+    (error) => {
+      if (publicDataCache.get(cacheKey) === entry) publicDataCache.delete(cacheKey);
+      throw error;
+    },
+  );
+  publicDataCache.set(cacheKey, entry);
+  return entry.promise;
+}
+
+function invalidatePublicData(collectionName) {
+  if (PUBLISHED_COLLECTIONS.has(collectionName)) {
+    [...publicDataCache.keys()]
+      .filter((key) => key.startsWith(`${collectionName}:`))
+      .forEach((key) => publicDataCache.delete(key));
+  }
+  if (collectionName === "settings") publicDataCache.delete("settings:site");
+}
+
+function announcePublicDataChange(collectionName) {
+  invalidatePublicData(collectionName);
+  if (
+    typeof window === "undefined"
+    || (!PUBLISHED_COLLECTIONS.has(collectionName) && collectionName !== "settings")
+  ) return;
+  try {
+    window.localStorage.setItem(CACHE_INVALIDATION_STORAGE_KEY, JSON.stringify({
+      collectionName,
+      timestamp: Date.now(),
+    }));
+  } catch (error) {
+    console.warn("Could not notify other tabs about updated portfolio content.", error);
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== CACHE_INVALIDATION_STORAGE_KEY || !event.newValue) return;
+    try {
+      const { collectionName } = JSON.parse(event.newValue);
+      if (PUBLISHED_COLLECTIONS.has(collectionName) || collectionName === "settings") {
+        invalidatePublicData(collectionName);
+      }
+    } catch (error) {
+      console.warn("Could not process a portfolio cache invalidation event.", error);
+    }
+  });
+}
 
 function collectionRef(collectionName, publicRead = false) {
   const allowed = publicRead ? PUBLISHED_COLLECTIONS : COLLECTIONS;
@@ -83,33 +147,61 @@ export async function getPublishedDocuments(
   if (sortField !== null && !["createdAt", "updatedAt", "sortOrder"].includes(sortField)) {
     throw new TypeError("Unsupported published-content sort field.");
   }
-  const constraints = [where("status", "==", "published")];
-  if (sortField) constraints.push(orderBy(sortField, "asc"));
-  if (cursor) constraints.push(startAfter(cursor));
-  constraints.push(limit(size + 1));
+  const cursorId = cursor ? cursor.id : "first";
+  return cachedPublicData(`${collectionName}:${size}:${sortField || "none"}:${cursorId}`, async () => {
+    const constraints = [where("status", "==", "published")];
+    if (sortField) constraints.push(orderBy(sortField, "asc"));
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(size + 1));
 
-  const snapshot = await getDocs(query(collectionRef(collectionName, true), ...constraints));
-  const page = snapshot.docs.slice(0, size);
-  return {
-    documents: page.map(documentWithId),
-    nextCursor: page.at(-1) || null,
-    hasMore: snapshot.size > size,
-  };
+    const snapshot = await getDocs(query(collectionRef(collectionName, true), ...constraints));
+    const page = snapshot.docs.slice(0, size);
+    return {
+      documents: page.map(documentWithId),
+      nextCursor: page.at(-1) || null,
+      hasMore: snapshot.size > size,
+    };
+  });
 }
 
 export async function getPublishedDocument(collectionName, documentId) {
-  const snapshot = await getDoc(
-    doc(collectionRef(collectionName, true), validatedDocumentId(documentId)),
-  );
-  if (!snapshot.exists() || snapshot.data().status !== "published") {
-    return null;
-  }
-  return documentWithId(snapshot);
+  const id = validatedDocumentId(documentId);
+  return cachedPublicData(`${collectionName}:document:${id}`, async () => {
+    const snapshot = await getDoc(doc(collectionRef(collectionName, true), id));
+    if (!snapshot.exists() || snapshot.data().status !== "published") {
+      return null;
+    }
+    return documentWithId(snapshot);
+  });
 }
 
 export async function getPublicSettings() {
-  const snapshot = await getDoc(doc(collectionRef("settings"), "site"));
-  return snapshot.exists() ? documentWithId(snapshot) : null;
+  return cachedPublicData("settings:site", async () => {
+    const snapshot = await getDoc(doc(collectionRef("settings"), "site"));
+    return snapshot.exists() ? documentWithId(snapshot) : null;
+  });
+}
+
+export function subscribeToMessages(onChange, onError) {
+  if (typeof onChange !== "function" || typeof onError !== "function") {
+    throw new TypeError("Message subscription callbacks are required.");
+  }
+  return onSnapshot(
+    query(collectionRef("messages"), orderBy("createdAt", "desc"), limit(20)),
+    (snapshot) => onChange(snapshot.docs.map(documentWithId)),
+    onError,
+  );
+}
+
+export function subscribeToUnreadMessageCount(onChange, onError) {
+  if (typeof onChange !== "function" || typeof onError !== "function") {
+    throw new TypeError("Unread-message subscription callbacks are required.");
+  }
+  return onSnapshot(
+    query(collectionRef("messages"), where("status", "==", "unread")),
+    (snapshot) => onChange(snapshot.size),
+    onError,
+  );
 }
 
 export async function listAdminDocuments(
@@ -195,6 +287,7 @@ export async function createDocument(collectionName, data) {
     createdAt: timestamp,
     updatedAt: timestamp,
   });
+  announcePublicDataChange(collectionName);
   return snapshot.id;
 }
 
@@ -215,16 +308,18 @@ export function saveSingletonDocument(collectionName, documentId, data) {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-  });
+  }).then(() => announcePublicDataChange(collectionName));
 }
 
-export function updateDocument(collectionName, documentId, data) {
-  return updateDoc(
+export async function updateDocument(collectionName, documentId, data) {
+  await updateDoc(
     doc(collectionRef(collectionName), validatedDocumentId(documentId)),
     { ...editableData(data), updatedAt: serverTimestamp() },
   );
+  announcePublicDataChange(collectionName);
 }
 
-export function deleteDocument(collectionName, documentId) {
-  return deleteDoc(doc(collectionRef(collectionName), validatedDocumentId(documentId)));
+export async function deleteDocument(collectionName, documentId) {
+  await deleteDoc(doc(collectionRef(collectionName), validatedDocumentId(documentId)));
+  announcePublicDataChange(collectionName);
 }
