@@ -72,6 +72,48 @@
   padding: var(--space-5);
 }
 
+.message-inbox {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.message-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.message-card-unread {
+  border-left: 0.25rem solid var(--color-accent);
+}
+
+.message-card-meta,
+.message-sender {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.message-card h3,
+.message-sender,
+.message-body {
+  margin: 0;
+}
+
+.message-card h3 {
+  font-size: var(--text-xl);
+}
+
+.message-sender strong {
+  font-weight: 600;
+}
+
+.message-body {
+  white-space: pre-wrap;
+}
+
 .cms-form {
   display: grid;
   gap: var(--space-5);

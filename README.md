@@ -10,7 +10,7 @@ Static, modular vanilla-JavaScript portfolio with Firebase-backed content and a 
 - Phase 3: Firebase Authentication and Firestore services implemented; App Check initialization is ready but awaits its site key. Storage service boundaries are present but uploads are disabled on Spark.
 - Phase 4: administrator sign-in, guarded `/admin/` routes, responsive dashboard shell, and Firestore overview cards implemented.
 - Phase 5: Firestore CRUD pages for projects, experience, skills, education, certifications, profile, and settings implemented. Public pages render published Firestore content.
-- Contact-message persistence and inbox remain for Phase 6.
+- Phase 6: public contact-message persistence and the protected administrator inbox are implemented.
 
 ## Structure
 

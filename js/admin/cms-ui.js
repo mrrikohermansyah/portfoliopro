@@ -49,11 +49,8 @@ export function createAdminShell({ title, activeModule }) {
   ].forEach(([label, module, href]) => {
     nav.append(createNavLink(label, href, activeModule === module));
   });
-  const messages = createElement("span", "admin-nav-disabled", "Messages");
-  messages.setAttribute("aria-disabled", "true");
-  const comingSoon = createElement("span", "", "Phase 6");
-  messages.append(comingSoon);
-  nav.append(messages, createElement("p", "admin-nav-label", "Portfolio"));
+  nav.append(createNavLink("Messages", "./messages.html", activeModule === "messages"));
+  nav.append(createElement("p", "admin-nav-label", "Portfolio"));
   nav.append(createNavLink("Profile", "./profile.html", activeModule === "profile"));
   nav.append(createNavLink("Settings", "./settings.html", activeModule === "settings"));
 

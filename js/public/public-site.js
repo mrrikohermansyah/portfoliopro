@@ -1,4 +1,5 @@
 import {
+  createDocument,
   getPublicSettings,
   getPublishedDocuments,
 } from "../services/firestore.service.js";
@@ -481,13 +482,66 @@ function renderContact() {
 
   const form = document.querySelector("#contact-form");
   const status = document.querySelector("#contact-status");
+  const submitButton = form.querySelector('button[type="submit"]');
   form.hidden = false;
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitButton.disabled) return;
+
+    const data = new FormData(form);
+    const name = String(data.get("name") || "").trim();
+    const email = String(data.get("email") || "").trim();
+    const subject = String(data.get("subject") || "").trim();
+    const message = String(data.get("message") || "").trim();
+    let valid = true;
+
+    [
+      ["contact-name", "name-error", name.length >= 2 && name.length <= 100, "Enter a name between 2 and 100 characters."],
+      ["contact-email", "email-error", /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254, "Enter a valid email address."],
+      ["contact-subject", "subject-error", subject.length >= 3 && subject.length <= 150, "Enter a subject between 3 and 150 characters."],
+      ["contact-message", "message-error", message.length >= 10 && message.length <= 5000, "Enter a message between 10 and 5,000 characters."],
+    ].forEach(([inputId, errorId, isValid, errorMessage]) => {
+      const input = document.getElementById(inputId);
+      const error = document.getElementById(errorId);
+      input.setAttribute("aria-invalid", isValid ? "false" : "true");
+      error.textContent = isValid ? "" : errorMessage;
+      if (!isValid) valid = false;
+    });
+
+    if (!valid) {
+      status.hidden = false;
+      status.className = "alert alert-error";
+      status.textContent = "Please correct the highlighted fields.";
+      form.querySelector('[aria-invalid="true"]')?.focus();
+      return;
+    }
+
+    submitButton.disabled = true;
+    submitButton.setAttribute("aria-busy", "true");
     status.hidden = false;
-    status.className = "alert alert-warning";
-    status.textContent =
-      "The contact form is a preview and is not connected yet. Message delivery will be enabled in the contact-system phase.";
+    status.className = "alert";
+    status.textContent = "Sending your message…";
+
+    try {
+      await createDocument("messages", {
+        name,
+        email,
+        subject,
+        message,
+        status: "unread",
+        archived: false,
+      });
+      form.reset();
+      status.className = "alert alert-success";
+      status.textContent = "Thanks — your message has been sent.";
+    } catch (error) {
+      console.error("Could not send contact message.", error);
+      status.className = "alert alert-error";
+      status.textContent = "Your message could not be sent. Please try again.";
+    } finally {
+      submitButton.disabled = false;
+      submitButton.removeAttribute("aria-busy");
+    }
   });
 }
 
